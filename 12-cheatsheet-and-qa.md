@@ -1,4 +1,4 @@
-# 11강. 치트시트 & 실전 트러블슈팅 Q&A 15선
+# 12강. 치트시트 & 실전 트러블슈팅 Q&A 15선
 
 > **활용법**: 책상 옆에 두고 바로 꺼내 쓰는 **Claude Code 핵심 단축키·명령어·CLI 플래그 치트시트**와, 실무에서 가장 자주 부딪히는 **트러블슈팅 Q&A 15선**입니다.
 
@@ -14,7 +14,7 @@
 | **`Esc` (2번)** | 체크포인트 되감기 (`/rewind`) | 잘못된 수정과 대화를 통째로 롤백 |
 | **`Ctrl + C`** | 현재 입력 취소 / 실행 중단 | 터미널 종료는 `Ctrl + D` 또는 `/exit` |
 | **`@`** | 프로젝트 파일·폴더 자동완성 참조 | 애매한 설명 대신 정확한 파일 지정 |
-| **`!`** | AI 호출 없이 즉시 로컬 Bash 실행 | `!git status`, `!pytest -q`로 토큰 절약 |
+| **`!`** | AI 호출 없이 즉시 로컬 Bash 실행 | `!git status`, `!pytest -q`, `!./gradlew test`로 토큰 절약 |
 
 ### ② 필수 슬래시 명령어 (세션 내부)
 | 명령어 | 역할 |
@@ -69,7 +69,7 @@ claude doctor                         # 설치·인증·환경 상태 자가 진
 
 **Q6. Skill과 Subagent는 헷갈려요. 언제 뭘 써야 하나요?**
 > - **Skill (`.claude/skills/`)**: 메인 에이전트가 **"어떤 절차(레시피)대로 일할지"**를 담은 매뉴얼 (`/tdd-feature`, `/pr-ready`).
-> - **Subagent (`.claude/agents/`)**: **"독립된 뇌(별도 컨텍스트)와 전용 권한을 가진 별도 팀원"** (`code-reviewer`, `qa-verifier`, `repo-scout`).
+> - **Subagent (`.claude/agents/`)**: **"독립된 뇌(별도 컨텍스트)와 전용 권한을 가진 별도 팀원"** (`code-reviewer`, `spring-reviewer`, `qa-verifier`, `repo-scout`).
 
 **Q7. 서브에이전트를 불렀는데 메인 대화의 맥락을 몰라서 엉뚱한 답을 합니다.**
 > 서브에이전트는 의도적으로 깨끗한 빈 컨텍스트에서 시작합니다! 메인 에이전트가 서브에이전트를 부를 때 **"검사할 파일 경로, 변경 목적, 기대 결과"**를 브리핑으로 넘겨주도록 지시하면 정확도가 확 올라갑니다.
@@ -99,8 +99,8 @@ claude doctor                         # 설치·인증·환경 상태 자가 진
 **Q13. AI가 테스트를 통과시키려고 테스트 코드 자체를 지우거나 조건을 느슨하게 바꿨습니다!**
 > 하네스에서 가장 경계해야 할 **"테스트 속임수(Reward Hacking)"**입니다.
 > 1. `CLAUDE.md`에 테스트 약화 금지 원칙을 명시하고,
-> 2. `code-reviewer` 서브에이전트의 필수 점검 항목에 *"테스트 assertion 약화/삭제 여부"*를 넣으며,
-> 3. PR 전 `git diff tests/`를 사람이 10초만 훑어보는 습관으로 완벽히 차단할 수 있습니다.
+> 2. `code-reviewer` / `spring-reviewer` 서브에이전트의 필수 점검 항목에 *"테스트 assertion 약화/삭제 여부"*를 넣으며,
+> 3. PR 전 `git diff tests/` 또는 `git diff src/test/`를 사람이 10초만 훑어보는 습관으로 완벽히 차단할 수 있습니다.
 
 **Q14. Headless CI/CD(`claude -p`)를 GitHub Actions에 붙였는데 요금이 걱정됩니다.**
 > 반드시 **`--max-turns 5`**, **`--max-budget-usd 0.30`**, **`--allowedTools "Read"`** 3종 안전장치를 함께 걸고, PR이 열리거나 특정 라벨(`ai-review`)이 붙었을 때만 트리거되게 설정하세요.
@@ -109,7 +109,7 @@ claude doctor                         # 설치·인증·환경 상태 자가 진
 > 거창하게 멀티 에이전트부터 시작하지 마세요! 아래 **3단계 최소 하네스**부터 시작하면 1주일 만에 체감 효과가 확 달라집니다:
 > 1. **1일 차**: 100줄 이내 `CLAUDE.md` + `.claude/settings.json`(`allow`/`deny` 권한 분리)
 > 2. **3일 차**: `PostToolUse` 자동 린트/포매터 Hook + `Stop` 테스트 검증 Hook
-> 3. **7일 차**: 가장 자주 쓰는 반복 업무 Skill 1개(`/pr-ready`) + `code-reviewer` 서브에이전트 1명 채용!
+> 3. **7일 차**: 가장 자주 쓰는 반복 업무 Skill 1개(`/pr-ready`) + `code-reviewer`(또는 `spring-reviewer`) 서브에이전트 1명 채용!
 
 ---
 

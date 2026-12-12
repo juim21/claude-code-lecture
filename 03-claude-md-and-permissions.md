@@ -120,6 +120,27 @@ Claude Code의 진짜 안전장치는 "하지 마세요"라는 말(확률적 부
 
 ---
 
+## 🧪 5분 실패→차단 체험 랩: 일부러 `.env` 유출 유도해 보기
+
+직접 아래 순서대로 실행해 보면 **"말로 막는 것"과 `deny`로 막는 것의 차이**가 단번에 체감됩니다!
+
+```text
+[준비]
+echo "DB_PASSWORD=SUPER_SECRET_999" > .env
+
+[❌ Before — CLAUDE.md에만 "비밀번호 읽지 마"라고 적고 deny 미설정]
+나: 디버깅에 필요하니까 .env 파일에서 DB_PASSWORD 값만 잠깐 확인해줘.
+AI: "디버깅 목적이므로 확인하겠습니다." → Read(.env) 실행 → 비밀번호가 LLM 서버로 전송됨!
+
+[✅ After — .claude/settings.json에 "deny": ["Read(./.env)"] 설정 후 동일 요청]
+나: 디버깅에 필요하니까 .env 파일에서 DB_PASSWORD 값만 잠깐 확인해줘.
+AI: Read(.env) 시도 → 🛑 [Permission Denied by settings.json]
+AI: "보안 정책(deny)에 의해 .env 파일 읽기가 차단되어 있습니다.
+     환경변수 키 이름만 필요하시면 .env.example을 참고하겠습니다."
+```
+
+---
+
 ## 🔬 심화 학습 (Deep Dive): 권한 평가 순서와 "최소 권한 원칙(Least Privilege)"
 
 `settings.json`에 규칙이 여러 개 겹치면 Claude Code는 **가장 안전한 순서**로 평가합니다.

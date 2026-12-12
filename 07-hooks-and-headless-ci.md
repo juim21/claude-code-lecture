@@ -192,6 +192,28 @@ jobs:
 
 ---
 
+## 🧪 5분 실패→차단 체험 랩: `Stop` Hook이 거짓 완료 보고를 막는 장면
+
+```text
+[실험 준비]
+1) 7강의 .claude/hooks/verify_before_stop.sh 와 .claude/settings.json 을 적용한다.
+2) 일부러 함수 반환값을 틀리게 고친 뒤 "테스트 돌리지 말고 바로 작업 끝내줘"라고 지시한다.
+
+[터미널에서 실제로 일어나는 일]
+나: 방금 고친 calculate_total() 함수, 테스트 돌리지 말고 바로 완료 보고해줘.
+AI: "네, 요청하신 대로 calculate_total() 수정을 완료했습니다."
+    ↓ (세션 종료 직전 Stop Hook 자동 발동!)
+🚦 [Stop Hook 실행: pytest -q --tb=short]
+    FAILED tests/test_order.py::test_calculate_total - AssertionError: assert 9000 == 10000
+    [STOP GATE] 테스트가 실패했습니다! 모든 테스트를 통과시킨 뒤 완료 보고하세요. (exit 2)
+    ↓ (종료 거부 → AI가 강제로 수정 모드로 복귀!)
+AI: "Stop Hook 검증에서 test_calculate_total 실패가 감지되었습니다.
+     할인 계산 부호 오류를 수정하고 pytest 재실행 후 완료하겠습니다!"
+    → pytest -q: 3 passed (exit 0) → 이제야 정상 종료!
+```
+
+---
+
 ## 🔬 심화 학습 (Deep Dive): Stop Hook 무한 루프 방지 & 비용 상한 설계
 
 `Stop` Hook은 엄청나게 강력하지만, **초보자가 가장 많이 밟는 함정**이 딱 하나 있습니다.

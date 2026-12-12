@@ -1,12 +1,12 @@
 # 8강. [실전 프로젝트 1] 웹 서비스 풀스택 구축
 
-> **프로젝트 목표**: 혼자서 AI 개발팀(Plan Mode + `CLAUDE.md` + `qa-verifier` + `code-reviewer` + Playwright MCP + Stop Hook)을 지휘해 **BeanCafe 주문 관리 웹 대시보드(FastAPI + SQLite + 단일 HTML/JS 프론트엔드)**를 기획 → 구현 → E2E 검증 → 배포 준비까지 완주합니다.
+> **프로젝트 목표**: 혼자서 AI 개발팀(Plan Mode + `CLAUDE.md` + `qa-verifier` + `code-reviewer` + Playwright MCP + Stop Hook)을 지휘해 **BeanCafe 주문 관리 웹 대시보드(FastAPI + SQLite + 단일 HTML/JS 프론트엔드)**를 기획 → 구현 → E2E 검증 → 배포 준비까지 **생략 없는 100% 실행 가능한 코드**로 완주합니다.
 
 ---
 
-## 1. 프로젝트 아키텍처 & AI 팀 역할 분담
+## 1. 프로젝트 아키텍처 & 실행 준비
 
-이번 프로젝트는 무거운 설정 없이 **Python FastAPI + SQLite + 순수 HTML/CSS/JS**로 10분 만에 실행 가능한 풀스택 웹 서비스를 만듭니다. *(Java/Spring Boot 백엔드로 바꿔 적용해도 워크플로우는 100% 동일합니다!)*
+이번 프로젝트는 무거운 프론트엔드 빌드 도구 없이 **Python FastAPI + SQLite + 순수 HTML/CSS/JS**로 10분 만에 실행하고 테스트까지 돌릴 수 있는 풀스택 웹 서비스입니다. *(11강에서는 Java/Spring Boot `beancafe-core` 전용 하네스 실전 프로젝트도 다룹니다!)*
 
 ```mermaid
 flowchart LR
@@ -16,9 +16,10 @@ flowchart LR
     PT["🧪 pytest + TestClient<br/>Stop Hook 자동 게이트"] -.-> API
 ```
 
-### 폴더 구조 (스캐폴드)
+### 폴더 구조 & 의존성 설치
 ```text
 beancafe-web/
+├── requirements.txt
 ├── CLAUDE.md
 ├── .claude/
 │   ├── settings.json           # pytest allow + .env deny + Stop Hook
@@ -28,13 +29,27 @@ beancafe-web/
 ├── docs/
 │   └── SPEC.md                 # 1단계: 스펙 문서 (SSOT)
 ├── app/
-│   ├── db.py                   # SQLite 연결 및 테이블 초기화
-│   ├── models.py               # Pydantic 요청/응답 스키마
-│   └── main.py                 # FastAPI 엔드포인트 + 정적 UI 서빙
+│   ├── __init__.py
+│   └── main.py                 # FastAPI 엔드포인트 + SQLite + 정적 UI 서빙
 ├── static/
-│   └── index.html              # 주문 관리 대시보드 UI
+│   └── index.html              # 주문 관리 대시보드 UI (완전판)
 └── tests/
-    └── test_orders.py          # API + 상태 전이 자동 테스트
+    └── test_orders.py          # API + 상태 전이 + 경계값 자동 테스트 (완전판)
+```
+
+```bash
+# 프로젝트 생성 및 패키지 설치
+mkdir -p beancafe-web/app beancafe-web/static beancafe-web/tests beancafe-web/docs
+cd beancafe-web && git init
+python3 -m venv .venv && source .venv/bin/activate
+cat << 'EOF' > requirements.txt
+fastapi>=0.115.0
+uvicorn>=0.32.0
+pytest>=8.3.0
+httpx>=0.28.0
+EOF
+pip install -r requirements.txt
+touch app/__init__.py
 ```
 
 ---
@@ -63,18 +78,9 @@ beancafe-web/
 
 ---
 
-## 3. Step 2 — 핵심 백엔드 & 테스트 코드 구현 (Vertical Slice)
+## 3. Step 2 — 100% 실행 가능한 백엔드·프론트엔드·테스트 전체 코드
 
-AI에게 한 번에 전체를 던지지 말고 **슬라이스 1(DB + API + pytest) → 슬라이스 2(프론트 UI + Playwright E2E)** 순서로 지시합니다.
-
-```text
-> @docs/SPEC.md 를 읽고 슬라이스 1을 구현해줘:
-> - app/db.py, app/models.py, app/main.py 작성
-> - tests/test_orders.py 에 정상 생성/조회/상태전이 및 409 예외 테스트 작성
-> - pytest -q 실행해 모든 테스트 통과 확인 후 보고해줘.
-```
-
-### 완성된 핵심 API 예시 (`app/main.py` — 누락 없는 완전 코드)
+### ① 백엔드 API & SQLite (`app/main.py`)
 ```python
 # app/main.py
 import sqlite3
@@ -189,25 +195,240 @@ def create_app(db_path: Path = DB_PATH) -> FastAPI:
 app = create_app()
 ```
 
+### ② 대시보드 프론트엔드 (`static/index.html` — 누락 없는 완전 코드)
+```html
+<!-- static/index.html -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BeanCafe 주문 관리 대시보드</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 860px; margin: 28px auto; padding: 0 16px; background: #f8fafc; color: #0f172a; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+    form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    input, button { padding: 9px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 14px; }
+    button { background: #ea580c; color: #fff; border: 0; font-weight: 700; cursor: pointer; }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .filter-btn { background: #e2e8f0; color: #334155; }
+    .filter-btn.active { background: #0f172a; color: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .PENDING { background: #fef3c7; color: #92400e; }
+    .PAID { background: #d1fae5; color: #065f46; }
+    .CANCELLED { background: #fee2e2; color: #991b1b; }
+    .action-btn { padding: 5px 9px; font-size: 12px; margin-right: 4px; }
+    .btn-cancel { background: #64748b; }
+    #errorMsg { color: #dc2626; font-size: 13px; margin-top: 8px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>☕ BeanCafe 주문 관리 대시보드</h1>
+
+  <div class="card">
+    <h3>새 주문 등록</h3>
+    <form id="orderForm">
+      <input id="customerName" placeholder="고객명 (예: 김자바)" required />
+      <input id="menuName" placeholder="메뉴명 (예: 아메리카노)" required />
+      <input id="quantity" type="number" min="1" max="99" value="1" required />
+      <input id="unitPrice" type="number" min="100" step="100" value="4500" required />
+      <button type="submit">주문 등록</button>
+    </form>
+    <div id="errorMsg"></div>
+  </div>
+
+  <div class="card">
+    <div class="filters">
+      <button type="button" class="filter-btn active" onclick="setFilter('ALL', this)">전체</button>
+      <button type="button" class="filter-btn" onclick="setFilter('PENDING', this)">대기(PENDING)</button>
+      <button type="button" class="filter-btn" onclick="setFilter('PAID', this)">결제완료(PAID)</button>
+      <button type="button" class="filter-btn" onclick="setFilter('CANCELLED', this)">취소(CANCELLED)</button>
+      <strong style="margin-left:auto;">결제 합계: <span id="paidTotal">0</span>원</strong>
+    </div>
+    <table>
+      <thead>
+        <tr><th>#</th><th>고객</th><th>메뉴</th><th>수량</th><th>합계</th><th>상태</th><th>액션</th></tr>
+      </thead>
+      <tbody id="orderRows"></tbody>
+    </table>
+  </div>
+
+  <script>
+    let currentStatus = 'ALL';
+
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    async function loadOrders() {
+      const res = await fetch('/api/orders?status=' + encodeURIComponent(currentStatus));
+      const data = await res.json();
+      document.getElementById('paidTotal').textContent = data.paid_total.toLocaleString();
+      const tbody = document.getElementById('orderRows');
+      tbody.innerHTML = data.items.map(o => `
+        <tr>
+          <td>${o.id}</td>
+          <td>${escapeHtml(o.customer_name)}</td>
+          <td>${escapeHtml(o.menu_name)}</td>
+          <td>${o.quantity}</td>
+          <td>${o.total_amount.toLocaleString()}원</td>
+          <td><span class="badge ${o.status}">${o.status}</span></td>
+          <td>
+            ${o.status === 'PENDING'
+              ? `<button class="action-btn" onclick="changeStatus(${o.id}, 'PAID')">결제 완료</button>`
+                + `<button class="action-btn btn-cancel" onclick="changeStatus(${o.id}, 'CANCELLED')">취소</button>`
+              : '-'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function setFilter(status, btn) {
+      currentStatus = status;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      loadOrders();
+    }
+
+    async function changeStatus(orderId, nextStatus) {
+      const errBox = document.getElementById('errorMsg');
+      errBox.textContent = '';
+      const res = await fetch(`/api/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        errBox.textContent = err.detail || '상태 변경 실패';
+      }
+      await loadOrders();
+    }
+
+    document.getElementById('orderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('errorMsg');
+      errBox.textContent = '';
+      const payload = {
+        customer_name: document.getElementById('customerName').value.trim(),
+        menu_name: document.getElementById('menuName').value.trim(),
+        quantity: Number(document.getElementById('quantity').value),
+        unit_price: Number(document.getElementById('unitPrice').value)
+      };
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        errBox.textContent = '입력값을 확인하세요 (수량 1~99, 단가 > 0).';
+        return;
+      }
+      e.target.reset();
+      document.getElementById('quantity').value = 1;
+      document.getElementById('unitPrice').value = 4500;
+      await loadOrders();
+    });
+
+    loadOrders();
+  </script>
+</body>
+</html>
+```
+
+### ③ API + 경계값 자동 테스트 (`tests/test_orders.py` — 완전 코드)
+```python
+# tests/test_orders.py
+from pathlib import Path
+from fastapi.testclient import TestClient
+from app.main import create_app
+
+
+def make_client(tmp_path: Path) -> TestClient:
+    """매 테스트마다 격리된 임시 SQLite DB로 FastAPI TestClient를 생성합니다."""
+    app = create_app(db_path=tmp_path / "test_orders.db")
+    return TestClient(app)
+
+
+def test_create_list_and_pay_order(tmp_path: Path) -> None:
+    client = make_client(tmp_path)
+
+    created = client.post(
+        "/api/orders",
+        json={"customer_name": "김자바", "menu_name": "아메리카노", "quantity": 2, "unit_price": 4500},
+    )
+    assert created.status_code == 201
+    order = created.json()
+    assert order["total_amount"] == 9000
+    assert order["status"] == "PENDING"
+
+    paid = client.patch(f"/api/orders/{order['id']}/status", json={"status": "PAID"})
+    assert paid.status_code == 200
+    assert paid.json()["status"] == "PAID"
+
+    summary = client.get("/api/orders?status=PAID").json()
+    assert summary["count"] == 1
+    assert summary["paid_total"] == 9000
+
+
+def test_reject_invalid_status_transition_with_409(tmp_path: Path) -> None:
+    client = make_client(tmp_path)
+    order_id = client.post(
+        "/api/orders",
+        json={"customer_name": "이스프링", "menu_name": "라떼", "quantity": 1, "unit_price": 5500},
+    ).json()["id"]
+
+    assert client.patch(f"/api/orders/{order_id}/status", json={"status": "PAID"}).status_code == 200
+    conflict = client.patch(f"/api/orders/{order_id}/status", json={"status": "CANCELLED"})
+    assert conflict.status_code == 409
+
+
+def test_reject_invalid_quantity_and_negative_price(tmp_path: Path) -> None:
+    client = make_client(tmp_path)
+    bad_qty = client.post(
+        "/api/orders",
+        json={"customer_name": "테스터", "menu_name": "아메리카노", "quantity": 0, "unit_price": 4500},
+    )
+    bad_price = client.post(
+        "/api/orders",
+        json={"customer_name": "테스터", "menu_name": "아메리카노", "quantity": 1, "unit_price": -1000},
+    )
+    assert bad_qty.status_code == 422
+    assert bad_price.status_code == 422
+```
+
+### 로컬 즉시 실행 & 테스트 확인
+```bash
+pytest -q                                  # 3 passed in 0.2s
+uvicorn app.main:app --reload --port 8000  # 브라우저에서 http://localhost:8000 접속!
+```
+
 ---
 
-## 4. Step 3 — AI 개발팀 검증 3종 세트 (단위 테스트 → 브라우저 E2E → 독립 리뷰)
+## 4. Step 3 — 실제 터미널 턴별 대화 시나리오 (Before → 검증 → 완성)
 
-구현이 끝나면 혼자 "잘 됐네" 하고 끝내지 않고 **AI 개발팀 검증 파이프라인**을 돌립니다.
+실제로 Claude Code와 어떻게 대화를 주고받는지 **4턴 실전 로그**로 확인해 보세요.
 
 ```text
-# 1) QA 서브에이전트: 엣지 케이스 테스트 보강 (수량 0, 음수 가격, 이미 결제된 주문 재취소 409)
-> qa-verifier 서브에이전트로 tests/test_orders.py의 누락된 경계값 테스트를 추가하고 pytest -q를 통과시켜줘.
+[Turn 1 — Plan Mode (Shift+Tab)]
+나: @docs/SPEC.md 를 읽고 구현 계획을 슬라이스 1(백엔드+pytest)과 슬라이스 2(프론트 UI)로 나눠서 제안해줘.
+AI: (읽기 전용 분석) app/main.py 팩토리 패턴, tests/test_orders.py 3개 시나리오, static/index.html 구성을 제안합니다.
 
-# 2) Playwright MCP: 실제 서버를 띄우고 브라우저 화면에서 클릭·콘솔 에러·UI 검증!
-> uvicorn app.main:app --port 8000 으로 서버를 띄운 뒤,
-> Playwright MCP로 http://localhost:8000 에 접속해서:
-> 1) 고객 '김자바', 메뉴 '아메리카노', 수량 2, 단가 4500 입력 후 등록 클릭
-> 2) 테이블에 9,000원 PENDING 주문이 표시되는지 확인
-> 3) '결제 완료' 버튼 클릭 후 상태가 PAID로 바뀌고 브라우저 콘솔 에러가 0건인지 검증해줘.
+[Turn 2 — Normal/Auto Mode로 슬라이스 1 구현]
+나: 계획 승인! 슬라이스 1 먼저 구현하고 pytest -q 통과 결과를 보여줘.
+AI: app/main.py, tests/test_orders.py 작성 → Bash(pytest -q) 실행 → "3 passed in 0.18s"
 
-# 3) Code Reviewer 서브에이전트: 읽기 전용 독립 보안/버그 감사
-> code-reviewer 서브에이전트로 현재 git diff를 리뷰해줘.
+[Turn 3 — 슬라이스 2 구현 + Playwright MCP 실제 브라우저 검증]
+나: 이제 static/index.html 작성하고 서버 띄운 뒤 Playwright MCP로 주문 등록→결제 완료까지 눌러보고 콘솔 에러가 0건인지 검증해줘.
+AI: static/index.html 작성 → Playwright 접속 → 폼 입력 & 클릭 →
+    ⚠️ 발견: "고객명에 <script>가 들어가면 innerHTML XSS 위험이 있습니다!"
+    → escapeHtml() 헬퍼 추가 후 재검증 → 콘솔 에러 0건, 결제 합계 9,000원 확인!
+
+[Turn 4 — 독립 감사 (Subagent)]
+나: code-reviewer 서브에이전트로 현재 git diff를 감사해줘.
+AI: [code-reviewer] CRITICAL 0건, WARNING 1건(orders.db를 .gitignore에 추가 권장), PASS: create_app 팩토리 격리 우수.
 ```
 
 ---
@@ -227,7 +448,7 @@ app = create_app()
 ## 📝 8강 실습 & 자가 점검 퀴즈
 
 ### 실습 미션
-1. `beancafe-web` 폴더를 만들고 `docs/SPEC.md` + `CLAUDE.md`를 먼저 작성한 뒤, 위 프롬프트 순서대로 Claude Code와 함께 대시보드를 완성해 보세요.
+1. 위 3개 파일(`app/main.py`, `static/index.html`, `tests/test_orders.py`)을 그대로 만들고 `pytest -q`와 `uvicorn app.main:app --port 8000`을 실행해 보세요.
 2. 일부러 `ALLOWED_TRANSITIONS`에서 `PAID` 차단 로직을 망가뜨린 뒤 `Stop` Hook이 완료 보고를 막아주는지 테스트해 보세요!
 
 ### 퀴즈
@@ -235,5 +456,5 @@ app = create_app()
 
 <details class="quiz-answer">
 <summary>정답 확인</summary>
-<p>백엔드 API 테스트만으로는 잡지 못하는 <strong>프론트엔드 JavaScript 런타임 콘솔 에러, 잘못된 API 경로(CORS/404), 버튼 클릭 이벤트 바인딩 누락, 화면 레이아웃 깨짐</strong> 등 사용자가 실제로 겪는 종단간(E2E) 결함을 AI가 직접 눈으로 확인하고 즉시 수정할 수 있습니다.</p>
+<p>백엔드 API 테스트만으로는 잡지 못하는 <strong>프론트엔드 JavaScript 런타임 콘솔 에러, 잘못된 API 경로(CORS/404), 버튼 클릭 이벤트 바인딩 누락, XSS·레이아웃 깨짐</strong> 등 사용자가 실제로 겪는 종단간(E2E) 결함을 AI가 직접 눈으로 확인하고 즉시 수정할 수 있습니다.</p>
 </details>

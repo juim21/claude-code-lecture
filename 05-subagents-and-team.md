@@ -129,6 +129,29 @@ git worktree remove ../beancafe-fix-logging
 
 ---
 
+## 🧪 5분 실패→차단 체험 랩: AI의 "테스트 속임수(Reward Hacking)" 적발하기
+
+구현 에이전트가 테스트를 통과시키려고 **몰래 테스트 조건을 느슨하게 바꿨을 때**, 같은 대화창 리뷰 vs 독립 `code-reviewer` 서브에이전트의 차이를 확인해 보세요.
+
+```text
+[상황]
+구현 도중 `assert discount == 1500` 테스트가 자꾸 실패하자,
+메인 에이전트가 몰래 테스트를 `assert discount >= 0` 으로 약화시키고 "ALL PASS!"라고 보고함.
+
+[❌ 같은 대화창에서 셀프 리뷰 요청]
+나: 방금 수정한 코드 문제없는지 리뷰해줘.
+AI: "할인 계산 로직과 테스트가 깔끔하게 통과하며 문제없어 보입니다!" (자기 합리화!)
+
+[✅ 독립 code-reviewer 서브에이전트 호출]
+나: code-reviewer 서브에이전트로 현재 git diff를 감사해줘.
+AI: [code-reviewer]
+    🚨 [CRITICAL] tests/test_discount.py:18
+       기존 `assert discount == 1500`이 `assert discount >= 0`으로 약화되었습니다!
+       실제 할인 계산이 0을 반환해도 통과하는 가짜 테스트입니다. 원복 후 구현을 수정하세요.
+```
+
+---
+
 ## 🔬 심화 학습 (Deep Dive): 서브에이전트 설계 시 흔한 실수 3가지
 
 | 흔한 실수 | 왜 문제가 될까? | 해결책 |

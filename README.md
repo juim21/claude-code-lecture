@@ -22,12 +22,12 @@
 flowchart LR
     A["1~3강<br/>터미널·Plan·CLAUDE.md·권한"] --> B["4~5강<br/>Skills & Subagents<br/>(AI 개발팀 구성)"]
     B --> C["6~7강<br/>MCP & Hooks & Headless<br/>(외부 연동 + 자동 검증)"]
-    C --> D["8~10강<br/>3대 실전 프로젝트<br/>(웹·데이터·사내도구)"]
+    C --> D["8~11강<br/>4대 실전 프로젝트<br/>(웹·데이터·사내도구·Spring)"]
 ```
 
 ---
 
-## 🗺️ 전체 커리큘럼 로드맵 (총 12챕터)
+## 🗺️ 전체 커리큘럼 로드맵 (총 13챕터)
 
 ### Part 1. Claude Code 터미널 & 하네스 기초
 | 강 | 제목 | 핵심 키워드 |
@@ -44,17 +44,18 @@ flowchart LR
 | **6강** | [MCP 연동 & Python 커스텀 MCP 서버 제작](06-mcp-and-custom-server.md) | `claude mcp add`, stdio vs HTTP, GitHub·DB·Playwright, `FastMCP` 직접 구현 |
 | **7강** | [Hooks & Headless CI/CD 자동 검증 게이트](07-hooks-and-headless-ci.md) | `PreToolUse`/`PostToolUse`/`Stop`, `claude -p`, JSON 출력, GitHub Actions 게이트 |
 
-### Part 3. 3대 실전 프로젝트 완주 (기획 → 구현 → 검증 → 배포)
+### Part 3. 4대 실전 프로젝트 완주 (기획 → 구현 → 검증 → 배포)
 | 강 | 제목 | 핵심 키워드 |
 | :---: | :--- | :--- |
-| **8강** | [실전 프로젝트 1: 웹 서비스 풀스택 구축](08-project-web-service.md) | BeanCafe 주문 관리 대시보드, API+DB+UI, TDD & Playwright E2E 검증 |
-| **9강** | [실전 프로젝트 2: Python 데이터 파이프라인](09-project-data-pipeline.md) | 일일 매출 수집·정제·검증(`pytest`), 데이터 품질 가드레일, Headless 리포트 |
-| **10강** | [실전 프로젝트 3: 사내 운영 자동화 도구](10-project-internal-tool.md) | 장애 로그 분석 + 릴리즈 노트 자동 생성 CLI & MCP 서버 패키징·팀 배포 |
+| **8강** | [실전 프로젝트 1: 웹 서비스 풀스택 구축](08-project-web-service.md) | BeanCafe 주문 관리 대시보드, FastAPI+SQLite+UI 완결판, Playwright E2E |
+| **9강** | [실전 프로젝트 2: Python 데이터 파이프라인](09-project-data-pipeline.md) | 일일 매출 수집·정제·검증(`pytest`), 불량률 임계치 가드, Headless 리포트 |
+| **10강** | [실전 프로젝트 3: 사내 운영 자동화 도구](10-project-internal-tool.md) | PII 마스킹 장애 로그 분석 + 릴리즈 노트 CLI & MCP `pyproject.toml` 패키징 |
+| **11강** | [실전 프로젝트 4: Java/Spring (`beancafe-core`) 하네스 풀세트](11-project-spring-beancafe.md) | Java 21·Gradle `Stop` Hook·`spring-di.md`·`spring-reviewer` 싱글톤 감사 |
 
 ### 부록
 | 강 | 제목 | 핵심 키워드 |
 | :---: | :--- | :--- |
-| **11강** | [치트시트 & 실전 트러블슈팅 Q&A 15선](11-cheatsheet-and-qa.md) | 단축키·슬래시 명령·CLI 플래그 총정리 + 현장 문제 해결 FAQ 15개 |
+| **12강** | [치트시트 & 실전 트러블슈팅 Q&A 15선](12-cheatsheet-and-qa.md) | 단축키·슬래시 명령·CLI 플래그 총정리 + 현장 문제 해결 FAQ 15개 |
 
 ---
 

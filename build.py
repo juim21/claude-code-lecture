@@ -21,10 +21,23 @@ CHAPTERS = [
     ("ch08", "08-project-web-service.md", "8강", "[프로젝트 1] 웹 서비스 풀스택", "8강. 프로젝트 1: 웹"),
     ("ch09", "09-project-data-pipeline.md", "9강", "[프로젝트 2] 데이터 파이프라인", "9강. 프로젝트 2: 데이터"),
     ("ch10", "10-project-internal-tool.md", "10강", "[프로젝트 3] 사내 자동화 도구", "10강. 프로젝트 3: 사내도구"),
-    ("ch11", "11-cheatsheet-and-qa.md", "부록", "치트시트 & 트러블슈팅 Q&A 15선", "부록. 치트시트 & Q&A"),
+    ("ch11", "11-project-spring-beancafe.md", "11강", "[프로젝트 4] Java/Spring 하네스", "11강. 프로젝트 4: Spring"),
+    ("ch12", "12-cheatsheet-and-qa.md", "부록", "치트시트 & 트러블슈팅 Q&A 15선", "부록. 치트시트 & Q&A"),
 ]
 
 FILE_TO_ID = {fname: cid for cid, fname, *_ in CHAPTERS}
+
+
+def highlight_java(code: str) -> str:
+    escaped = html.escape(code)
+    token_pattern = re.compile(
+        r'(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)'
+        r'|(?P<string>&quot;(?:\\.|[^&])*?&quot;)'
+        r'|(?P<annotation>@[A-Za-z_][A-Za-z0-9_]*)'
+        r'|(?P<keyword>\b(?:public|private|protected|class|interface|enum|record|abstract|extends|implements|new|return|if|else|for|while|try|catch|finally|throw|throws|static|final|void|int|long|boolean|import|package|this|super|null|true|false)\b)'
+        r'|(?P<number>\b\d[\d_]*\b)'
+    )
+    return token_pattern.sub(lambda m: f'<span class="tok-{m.lastgroup}">{m.group(0)}</span>', escaped)
 
 
 def highlight_python(code: str) -> str:
@@ -211,8 +224,14 @@ def parse_markdown(md: str, chapter_id: str) -> tuple[str, list[dict]]:
             else:
                 if lang == "python":
                     highlighted, badge = highlight_python(raw_code), "Python"
+                elif lang == "java":
+                    highlighted, badge = highlight_java(raw_code), "Java"
                 elif lang == "json":
                     highlighted, badge = highlight_json(raw_code), "JSON"
+                elif lang == "html":
+                    highlighted, badge = html.escape(raw_code), "HTML / JS"
+                elif lang == "toml":
+                    highlighted, badge = html.escape(raw_code), "TOML"
                 elif lang == "yaml":
                     highlighted, badge = html.escape(raw_code), "YAML"
                 elif lang == "markdown":
@@ -764,7 +783,7 @@ def build():
     <div class="sidebar-header">
       <div>
         <div class="brand">🛠️ Claude Code 실전</div>
-        <div class="progress-summary" id="progressSummary">학습 완료: 0 / 12</div>
+        <div class="progress-summary" id="progressSummary">학습 완료: 0 / 13</div>
       </div>
       <button type="button" class="icon-btn close-drawer-btn" onclick="closeDrawer()" aria-label="닫기">✕</button>
     </div>

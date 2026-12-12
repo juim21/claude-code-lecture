@@ -1,25 +1,36 @@
 # 10강. [실전 프로젝트 3] 사내 운영 자동화 도구 (CLI & MCP)
 
-> **프로젝트 목표**: 우리 팀 개발자들이 매일 반복하는 **"장애 로그 분석 + 릴리즈 노트 자동 생성"** 업무를 **사내 CLI 도구 + 공용 MCP 서버 + 팀 전용 Skill 패키지**로 만들어 동료 PC에서도 1분 만에 설치·실행할 수 있게 배포합니다.
+> **프로젝트 목표**: 우리 팀 개발자들이 매일 반복하는 **"장애 로그 분석 + 릴리즈 노트 자동 생성"** 업무를 **설치 가능한 Python 패키지(`pyproject.toml`) + CLI(`ops-helper`) + 공용 MCP 서버 + 팀 전용 Skill**로 완성해 동료 PC에서도 `pip install -e .` 한 줄로 바로 쓸 수 있게 패키징합니다.
 
 ---
 
-## 1. 개인용 프롬프트 → 팀용 "사내 자동화 도구"로 진화하기
-
-지금까지 내 컴퓨터에서만 잘 돌던 자동화를 **팀 전체의 자산**으로 승격시키는 3단계 아키텍처입니다.
+## 1. 개인용 프롬프트 → 팀용 "사내 자동화 패키지" 아키텍처
 
 ```mermaid
 flowchart TB
     Dev["👩‍💻 팀원 A / B / C"]
-    Dev -->|"1. 터미널 직접 실행"| CLI["⚙️ ops-helper CLI<br/>(Python 패키지)"]
-    Dev -->|"2. Claude Code 자연어 호출"| MCP["🔌 ops-helper MCP<br/>(.mcp.json 팀 공유)"]
+    Dev -->|"1. 터미널 직접 실행"| CLI["⚙️ ops-helper CLI<br/>(ops_helper/cli.py)"]
+    Dev -->|"2. Claude Code 자연어 호출"| MCP["🔌 ops-helper MCP<br/>(ops_helper/mcp_server.py)"]
     Dev -->|"3. 슬래시 명령 1방"| SK["📘 /incident-triage Skill<br/>(.claude/skills/ 팀 공유)"]
-    CLI --> CORE["📦 핵심 엔진 (ops_helper/core.py)<br/>로그 파싱 · 에러 그룹핑 · Git 릴리즈 노트"]
+    CLI --> CORE["📦 핵심 엔진 (ops_helper/core.py)<br/>PII 마스킹 · 로그 집계 · Git 릴리즈 노트"]
     MCP --> CORE
     SK --> MCP
 ```
 
-> 💡 **설계 핵심**: 비즈니스 로직(`core.py`)을 한 곳에 두고 **CLI 진입점**과 **MCP 진입점**이 같은 함수를 공유하면, 사람이 터미널로 쓰든 AI가 MCP로 호출하든 **항상 100% 똑같은 결과**를 얻습니다!
+### 패키지 전체 구조
+```text
+team-ops-helper/
+├── pyproject.toml              # pip install -e . 한 줄 설치 + CLI 등록
+├── .mcp.json                   # 팀 공유 MCP 연결 설정
+├── .claude/skills/incident-triage/SKILL.md
+├── ops_helper/
+│   ├── __init__.py
+│   ├── core.py                 # 핵심 로직 (PII 마스킹 + 로그 분석 + 릴리즈 노트)
+│   ├── cli.py                  # 터미널 CLI 진입점 (ops-helper 명령)
+│   └── mcp_server.py           # FastMCP 서버 진입점
+└── tests/
+    └── test_ops_helper.py      # PII 마스킹 + 로그 분석 자동 테스트
+```
 
 ---
 
@@ -38,9 +49,10 @@ LOG_PATTERN = re.compile(
 
 
 def mask_sensitive_text(text: str) -> str:
-    """로그에 섞인 이메일·JWT·API 키 형태를 마스킹해 외부 전송 사고를 예방합니다."""
+    """로그에 섞인 이메일·JWT·API 키·전화번호 형태를 마스킹해 외부 전송 사고를 예방합니다."""
     masked = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "[REDACTED_EMAIL]", text)
     masked = re.sub(r"(sk-[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]+)", "[REDACTED_TOKEN]", masked)
+    masked = re.sub(r"\b010-\d{3,4}-\d{4}\b", "[REDACTED_PHONE]", masked)
     return masked
 
 
@@ -76,7 +88,7 @@ def analyze_log_file(log_path: Path, top_n: int = 5) -> dict:
 
 
 def collect_release_commits(since_ref: str = "HEAD~10", repo_path: Path = Path(".")) -> dict:
-    """지정한 Git 기준(태그/커밋) 이후의 커밋을 feat/fix/etc 카테고리로 분류합니다."""
+    """지정한 Git 기준(태그/커밋) 이후의 커밋을 feat/fix/refactor 카테고리로 분류합니다."""
     result = subprocess.run(
         ["git", "-C", str(repo_path), "log", f"{since_ref}..HEAD", "--pretty=format:%h|%s"],
         capture_output=True,
@@ -102,9 +114,43 @@ def collect_release_commits(since_ref: str = "HEAD~10", repo_path: Path = Path("
 
 ---
 
-## 3. Step 2 — CLI와 MCP 서버 두 얼굴로 감싸기
+## 3. Step 2 — CLI, MCP 서버, `pyproject.toml` 패키징 (완전 코드)
 
-### ① MCP 서버 (`ops_helper/mcp_server.py`)
+### ① 터미널 CLI 진입점 (`ops_helper/cli.py`)
+```python
+# ops_helper/cli.py
+import argparse
+import json
+from pathlib import Path
+from ops_helper.core import analyze_log_file, collect_release_commits
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="ops-helper", description="사내 장애 로그 분석 및 릴리즈 노트 CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_log = sub.add_parser("triage", help="서버 로그 파일 ERROR 통계 및 Top N 원인 분석")
+    p_log.add_argument("log_file", type=Path, help="분석할 로그 파일 경로")
+    p_log.add_argument("--top", type=int, default=5, help="상위 N개 에러 출력 (기본 5)")
+
+    p_rel = sub.add_parser("release-notes", help="Git 커밋 기반 릴리즈 노트 JSON 생성")
+    p_rel.add_argument("--since", default="HEAD~10", help="기준 Git ref (예: v1.0.0)")
+    p_rel.add_argument("--repo", type=Path, default=Path("."), help="Git 저장소 경로")
+
+    args = parser.parse_args()
+    if args.command == "triage":
+        output = analyze_log_file(args.log_file, top_n=args.top)
+    else:
+        output = collect_release_commits(since_ref=args.since, repo_path=args.repo)
+
+    print(json.dumps(output, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
+```
+
+### ② MCP 서버 진입점 (`ops_helper/mcp_server.py`)
 ```python
 # ops_helper/mcp_server.py
 from pathlib import Path
@@ -130,9 +176,63 @@ if __name__ == "__main__":
     mcp.run(transport="stdio")
 ```
 
-### ② 팀 공유 설정 (`.mcp.json` + `.claude/skills/incident-triage/SKILL.md`)
-프로젝트 루트에 아래 2개 파일을 커밋하면 팀원 누구든 `git pull`만 해도 사내 AI 운영 도구가 즉시 활성화됩니다!
+### ③ 1줄 설치 패키징 (`pyproject.toml`)
+```toml
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
 
+[project]
+name = "team-ops-helper"
+version = "0.1.0"
+description = "BeanCafe 팀용 장애 로그 분석 & 릴리즈 노트 CLI/MCP 도구"
+requires-python = ">=3.11"
+dependencies = ["mcp[cli]>=1.2.0"]
+
+[project.scripts]
+ops-helper = "ops_helper.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ops_helper*"]
+```
+
+### ④ PII 마스킹 & 로그 파싱 자동 테스트 (`tests/test_ops_helper.py`)
+```python
+# tests/test_ops_helper.py
+from pathlib import Path
+from ops_helper.core import analyze_log_file, mask_sensitive_text
+
+
+def test_mask_sensitive_text_redacts_pii_and_tokens() -> None:
+    raw = "user=kim@beancafe.kr phone=010-1234-5678 auth=Bearer eyJhbGciOi.secret token=sk-live12345678"
+    masked = mask_sensitive_text(raw)
+    assert "kim@beancafe.kr" not in masked
+    assert "010-1234-5678" not in masked
+    assert "eyJhbGciOi" not in masked
+    assert "sk-live12345678" not in masked
+    assert "[REDACTED_EMAIL]" in masked
+    assert "[REDACTED_PHONE]" in masked
+    assert "[REDACTED_TOKEN]" in masked
+
+
+def test_analyze_log_file_groups_errors_and_masks_pii(tmp_path: Path) -> None:
+    log_file = tmp_path / "app.log"
+    log_file.write_text(
+        "2026-12-10 09:00:01 [INFO] order-api - server started\n"
+        "2026-12-10 09:01:10 [ERROR] payment-api - timeout for user kim@test.com\n"
+        "2026-12-10 09:01:15 [ERROR] payment-api - timeout for user lee@test.com\n"
+        "2026-12-10 09:02:00 [WARN] order-api - slow query 1200ms\n",
+        encoding="utf-8",
+    )
+    report = analyze_log_file(log_file, top_n=3)
+    assert report["levels"] == {"INFO": 1, "ERROR": 2, "WARN": 1}
+    assert report["errors_by_service"] == {"payment-api": 2}
+    # 두 명의 다른 이메일이 마스킹되어 동일한 에러 패턴 2건으로 깔끔하게 합쳐짐!
+    assert report["top_errors"][0]["count"] == 2
+    assert "[REDACTED_EMAIL]" in report["top_errors"][0]["error"]
+```
+
+### 팀 공유 설정 (`.mcp.json` + `.claude/skills/incident-triage/SKILL.md`)
 ```json
 // .mcp.json (팀 Git 저장소에 커밋)
 {
@@ -167,13 +267,27 @@ argument-hint: "<로그 파일 경로>"
 
 ---
 
-## 4. Step 3 — 팀 배포 & 온보딩 체크리스트
+## 4. Step 3 — 팀원 온보딩 1분 실행 & 실전 세션 로그
 
-사내 도구는 **"내 PC에서만 잘 됨"**을 넘어야 진짜 완성입니다.
+```bash
+# 팀원 PC에서 설치 (딱 1줄!)
+pip install -e .
 
-1. **`pyproject.toml` 패키징**: `pip install -e .` 한 줄로 CLI(`ops-helper`)와 MCP(`python3 -m ops_helper.mcp_server`)를 함께 설치되게 패키징합니다.
-2. **PII(개인정보) 자동 마스킹 내장**: 위 `mask_sensitive_text()`처럼 이메일·토큰·전화번호를 **LLM에 전달하기 전에 코드 레벨에서 미리 마스킹**합니다.
-3. **읽기 전용 기본값**: 사내 운영 1단계 도구는 **로그 분석·이슈 요약·초안 작성(Read-Only)**까지만 자동화하고, 실제 재기동·롤백·배포는 사람이 최종 승인하도록 경계를 긋습니다.
+# 1) 터미널 CLI로 직접 사용
+ops-helper triage sample.log --top 3
+ops-helper release-notes --since HEAD~5
+
+# 2) Claude Code에서 /incident-triage 스킬로 호출!
+```
+
+```text
+[실전 터미널 세션 — /incident-triage sample.log]
+나: /incident-triage sample.log
+AI: → MCP 호출: team-ops-helper.triage_incident_log(log_file="sample.log", top_n=5)
+    → 응답(20줄 JSON): payment-api timeout 2건([REDACTED_EMAIL] 마스킹 완료!)
+    → Grep("payment-api")로 결제 클라이언트 타임아웃 설정(OrderPaymentClient.java:42) 확인
+    → 슬랙 공유용 3단 장애 보고 초안 출력 완료!
+```
 
 ---
 
@@ -184,17 +298,16 @@ argument-hint: "<로그 파일 경로>"
 - ❌ 에이전트에게 `Read(app.log)`를 시키면: 컨텍스트 창이 순식간에 터지고, 고객 이메일·인증 토큰이 그대로 LLM 프롬프트에 유출될 위험이 생깁니다.
 - ✅ `triage_incident_log` MCP 도구를 거치면:
   1. 로컬 Python이 50MB를 0.2초 만에 파싱해 **핵심 에러 Top 5 (20줄 JSON)**로 압축하고,
-  2. 개인정보·토큰을 **로컬에서 선제 마스킹**한 뒤 안전한 요약만 Claude Code에 전달합니다!
-
-이것이 바로 **엔터프라이즈급 AI 사내 도구 설계의 핵심 패턴(Local Pre-processing + PII Redaction + LLM Reasoning)**입니다.
+  2. 개인정보·토큰을 **로컬에서 선제 마스킹**해 보안을 지키며,
+  3. 놀랍게도 이메일이 `[REDACTED_EMAIL]`로 치환되면서 **서로 다른 고객에게 발생한 같은 버그가 하나의 에러 그룹으로 자동 집계**되는 보너스 효과까지 얻습니다!
 
 ---
 
 ## 📝 10강 실습 & 자가 점검 퀴즈
 
 ### 실습 미션
-1. `sample.log`에 `INFO`, `WARN`, `ERROR`(이메일과 `Bearer secret123` 포함) 10줄을 임의로 작성하세요.
-2. `pytest`로 `mask_sensitive_text`가 이메일과 토큰을 `[REDACTED_...]`로 치환하는지 테스트한 뒤, Claude Code에서 `/incident-triage sample.log`를 실행해 보세요!
+1. `team-ops-helper` 폴더를 만들고 `pip install -e . && pytest -q`가 통과하는지 확인하세요.
+2. `sample.log`를 만들어 `ops-helper triage sample.log` CLI 실행과 Claude Code의 `/incident-triage sample.log` 실행 결과를 비교해 보세요!
 
 ### 퀴즈
 > **Q1.** 사내 로그 분석 MCP 도구에서 로그 원본을 AI에게 넘기기 전에 로컬 Python 코드로 먼저 수행해야 하는 필수 보안 처리 1가지와 성능 처리 1가지는 무엇일까요?
